@@ -78,6 +78,10 @@ static int cam_vfe_top_ver3_mux_get_base(struct cam_vfe_top_ver3_priv *top_priv,
 	return 0;
 }
 
+#include <linux/moduleparam.h>
+static uint cam_ife_force_turbo;
+module_param(cam_ife_force_turbo, uint, 0644);
+
 static int cam_vfe_top_ver3_set_hw_clk_rate(
 	struct cam_vfe_top_ver3_priv *top_priv)
 {
@@ -95,9 +99,16 @@ static int cam_vfe_top_ver3_set_hw_clk_rate(
 		if (top_priv->req_clk_rate[i] > max_clk_rate)
 			max_clk_rate = top_priv->req_clk_rate[i];
 	}
+	if (cam_ife_force_turbo &&
+		soc_info->clk_rate[CAM_TURBO_VOTE][soc_info->src_clk_idx] > max_clk_rate)
+		max_clk_rate =
+			soc_info->clk_rate[CAM_TURBO_VOTE][soc_info->src_clk_idx];
 	if (max_clk_rate == top_priv->hw_clk_rate)
 		return 0;
 
+	CAM_INFO(CAM_ISP, "VFE: Clock name=%s idx=%d clk=%llu force=%u",
+		soc_info->clk_name[soc_info->src_clk_idx],
+		soc_info->src_clk_idx, max_clk_rate, cam_ife_force_turbo);
 	CAM_DBG(CAM_PERF, "VFE: Clock name=%s idx=%d clk=%llu",
 		soc_info->clk_name[soc_info->src_clk_idx],
 		soc_info->src_clk_idx, max_clk_rate);

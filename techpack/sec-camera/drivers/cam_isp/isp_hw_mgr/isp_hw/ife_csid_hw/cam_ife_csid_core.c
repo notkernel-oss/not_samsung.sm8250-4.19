@@ -19,7 +19,12 @@
 
 #if defined(CONFIG_USE_CAMERA_HW_BIG_DATA)
 #include "cam_sensor_cmn_header.h"
+
 #endif
+
+#include <linux/moduleparam.h>
+static uint cam_csid_force_turbo;
+module_param(cam_csid_force_turbo, uint, 0644);
 
 /* Timeout value in msec */
 #define IFE_CSID_TIMEOUT                               1000
@@ -4082,7 +4087,15 @@ static int cam_ife_csid_set_csid_clock(
 		(struct cam_ife_csid_clock_update_args *)cmd_args;
 
 	csid_hw->clk_rate = clk_update->clk_rate;
-	CAM_INFO(CAM_ISP, "CSID clock rate %llu", csid_hw->clk_rate);
+	if (cam_csid_force_turbo) {
+		struct cam_hw_soc_info *si = &csid_hw->hw_info->soc_info;
+		if (si->clk_rate[CAM_TURBO_VOTE][si->src_clk_idx] >
+			csid_hw->clk_rate)
+			csid_hw->clk_rate =
+				si->clk_rate[CAM_TURBO_VOTE][si->src_clk_idx];
+	}
+	CAM_INFO(CAM_ISP, "CSID clock rate %llu force=%u", csid_hw->clk_rate,
+		cam_csid_force_turbo);
 
 	return 0;
 }
