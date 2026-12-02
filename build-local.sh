@@ -68,22 +68,22 @@ PROJECT_CONFIG="vendor/samsung/${MODEL}.config"
 
 [ -z "${PLATFORM_VERSION}" ] && export PLATFORM_VERSION=11
 
-ZIPNAME="$(date '+%Y%m%d').zip"
+ZIPNAME="ZenoKernel-v2.0.zip"
 PLATFORM_DEFCONFIG="vendor/kona-perf_defconfig"
 COMMON_DEFCONFIG="vendor/samsung/kona-sec-common.config"
 
 # Additionals configurations switch
 case "$add_choice" in
     stock)
-        ZIPNAME="not-$ZIPNAME"
+        ZIPNAME="ZenoKernel-stock-$ZIPNAME"
         EXTRA_CONFIG="vendor/not/localversion.config"
         ;;
     ksu)
-        ZIPNAME="not-ksu-$ZIPNAME"
+        ZIPNAME="ZenoKernel-ksu-$ZIPNAME"
         EXTRA_CONFIG="vendor/not/ksu.config vendor/not/localversion.config"
         ;;
     ksu)
-        ZIPNAME="not-ksu-permissive-$ZIPNAME"
+        ZIPNAME="ZenoKernel-ksu-permissive-$ZIPNAME"
         EXTRA_CONFIG="vendor/not/ksu.config vendor/not/localversion.config vendor/not/permissive.config"
         ;;
 esac
@@ -154,10 +154,18 @@ echo -e "\n${GREEN}Starting compilation...${NC}"
 
 rm -rf out/arch/arm64/boot #ok
 
+cp out/.config arch/arm64/configs/stock-defconfig
+rm -f out/kernel/config_data.gz out/kernel/configs.o
 make $MAKE_ARGS dtbo.img
 make $MAKE_ARGS Image.gz
 
 
+if [ -f out/kernel/config_data.gz ]; then
+    zcat out/kernel/config_data.gz | grep -q "^CONFIG_ARM64_VA_BITS=48" || { echo -e "\033[0;31mFATAL: embedded config is 39\033[0m"; exit 1; }
+    zcat out/kernel/config_data.gz | grep -q "^CONFIG_PELT_UTIL_HALFLIFE_16=y" || { echo -e "\033[0;31mFATAL: embedded PELT missing\033[0m"; exit 1; }
+else
+    echo -e "\033[0;31mFATAL: out/kernel/config_data.gz not found\033[0m"; exit 1;
+fi
 # Post build checks
 if [ ! -f "$BOOT_DIR/Image.gz" ]; then
     echo -e "${RED}Compilation failed!${NC}"
@@ -186,6 +194,25 @@ echo -e "${GREEN}DTB + DTBO ready!${NC}"
 rm -rf AnyKernel3
 echo "[*] Cloning AnyKernel3..."
 git clone -q -b "$AK3_BRANCH" "$AK3_REPO" AnyKernel3 || exit 1
+    sed -i "s|^kernel.string=.*|kernel.string=⚡ ZENOKERNEL v2.0 ⚡ by fenixistark · based on notkernel-oss by Skye · credits: Sultan Alsawaf (Schedutil)|" AnyKernel3/anykernel.sh
+    sed -i 's/^do.devicecheck=1/do.devicecheck=0/' AnyKernel3/anykernel.sh
+    printf '%s\n' \
+    '# ZenoKernel: Universal Hardware Check' \
+    'ui_print "- Verifying Samsung S20 FE (r8q) hardware..."' \
+    'BOARD_MODEL=$(getprop ro.boot.em.model)' \
+    'case "$BOARD_MODEL" in' \
+    '    SM-G780*|SM-G781*)' \
+    '        ui_print "- Device verified: $BOARD_MODEL"' \
+    '        ;;' \
+    '    *)' \
+    '        ui_print "! Unsupported hardware. This kernel is only for S20 FE (r8q)."' \
+    '        ui_print "! Detected model: $BOARD_MODEL"' \
+    '        abort' \
+    '        ;;' \
+    'esac' \
+    >> AnyKernel3/anykernel.sh
+
+
 
 cp "$BOOT_DIR/dtbo.img" AnyKernel3/
 cp "$BOOT_DIR/Image.gz" AnyKernel3/
@@ -200,3 +227,4 @@ cd ..
 
 echo -e "\n${GREEN}Completed in $((SECONDS / 60))m $((SECONDS % 60))s${NC}"
 echo -e "${GREEN}Zip: $ZIPNAME${NC}"
+

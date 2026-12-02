@@ -27,18 +27,18 @@ static DEFINE_SPINLOCK(suspend_lock);
  * FLOOR is 5msec to capture up to 3 re-draws
  * per frame for 60fps content.
  */
-#define FLOOR		        5000
+#define FLOOR 2000
 /*
  * MIN_BUSY is 1 msec for the sample to be sent
  */
-#define MIN_BUSY		1000
+#define MIN_BUSY 500
 #define MAX_TZ_VERSION		0
 
 /*
  * CEILING is 50msec, larger than any standard
  * frame length, but less than the idle timer.
  */
-#define CEILING			50000
+#define CEILING 16000
 #define TZ_RESET_ID		0x3
 #define TZ_UPDATE_ID		0x4
 #define TZ_INIT_ID		0x6
@@ -617,9 +617,14 @@ static int tz_get_target_freq(struct devfreq *devfreq, unsigned long *freq)
 	 * has passed since the last run or the gpu hasn't been
 	 * busier than MIN_BUSY.
 	 */
+        unsigned int refresh_rate = dsi_panel_get_refresh_rate();
+        unsigned int safe_rate = min(max(refresh_rate, 60U), 120U);
+        unsigned int floor_dynamic = 120000 / safe_rate;
+        unsigned int min_busy_dynamic = 30000 / safe_rate;
+        unsigned int ceiling_dynamic = 960000 / safe_rate;
 	if ((stats->total_time == 0) ||
-		(priv->bin.total_time < FLOOR) ||
-		(unsigned int) priv->bin.busy_time < MIN_BUSY) {
+		(priv->bin.total_time < floor_dynamic) ||
+		(unsigned int) priv->bin.busy_time < min_busy_dynamic) {
 		return 0;
 	}
 
@@ -634,15 +639,15 @@ static int tz_get_target_freq(struct devfreq *devfreq, unsigned long *freq)
 	 * increase frequency.  Otherwise run the normal algorithm.
 	 */
 	if (!priv->disable_busy_time_burst &&
-			priv->bin.busy_time > CEILING) {
+			priv->bin.busy_time > ceiling_dynamic) {
 		val = -1 * level;
 	} else {
-		unsigned int refresh_rate = dsi_panel_get_refresh_rate();
 
 		scm_data[0] = level;
 		scm_data[1] = priv->bin.total_time;
+		/* ZenoKernel: Sultan Alsawaf HFR fix (ratio exato refresh_rate/60) */
 		if (refresh_rate > 60) {
-			scm_data[2] = priv->bin.busy_time + (priv->bin.busy_time >> 2); // 25%
+			scm_data[2] = priv->bin.busy_time * safe_rate / 60;
 		} else {
 			scm_data[2] = priv->bin.busy_time;
 		}

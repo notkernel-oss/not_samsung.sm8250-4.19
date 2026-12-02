@@ -10,6 +10,10 @@
 
 #include <linux/module.h>
 #include <linux/mm.h>
+#include <linux/kthread.h>
+#include <linux/delay.h>
+#include <linux/kmod.h>
+
 #include <linux/types.h>
 #include <linux/list.h>
 #include <linux/gfp.h>
@@ -475,3 +479,25 @@ struct tcp_congestion_ops tcp_reno = {
 	.cong_avoid	= tcp_reno_cong_avoid,
 	.undo_cwnd	= tcp_reno_undo_cwnd,
 };
+
+
+
+static int zeno_bbr_thread(void *data)
+{
+    ssleep(30);
+    rtnl_lock();
+    if (tcp_set_default_congestion_control(&init_net, "bbr") == 0)
+        pr_info("ZENO_BBR: BBR forced successfully\n");
+    else
+        pr_err("ZENO_BBR: Failed to force BBR\n");
+    rtnl_unlock();
+    return 0;
+}
+
+
+static int __init zeno_bbr_init(void)
+{
+    kthread_run(zeno_bbr_thread, NULL, "zeno_bbr_kthread");
+    return 0;
+}
+late_initcall(zeno_bbr_init);

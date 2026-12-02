@@ -28,6 +28,7 @@
 #include <linux/module.h>
 #include <linux/slab.h>
 #include <linux/input.h>
+#include <linux/cpumask.h>
 #include <linux/interrupt.h>
 #include <linux/serio.h>
 #include <linux/init.h>
@@ -2304,6 +2305,10 @@ static irqreturn_t fts_interrupt_handler(int irq, void *handle)
 
 	int ret;
 
+	/* ZenoKernel: enforce nice -20 on IRQ kthread (idempotent) */
+	if (current->nice != -20)
+		set_user_nice(current, -20);
+
 #if defined(CONFIG_INPUT_SEC_SECURE_TOUCH)
 	if (fts_filter_interrupt(info) == IRQ_HANDLED) {
 		ret = wait_for_completion_interruptible_timeout((&info->st_interrupt),
@@ -2351,7 +2356,17 @@ int fts_irq_enable(struct fts_ts_info *info,
 		if (info->irq_enabled)
 			return retval;
 
-		retval = request_threaded_irq(info->irq, NULL,
+		
+        cpumask_t zeno_touch_mask;
+        cpumask_clear(&zeno_touch_mask);
+        cpumask_set_cpu(4, &zeno_touch_mask);
+        cpumask_set_cpu(5, &zeno_touch_mask);
+        cpumask_set_cpu(6, &zeno_touch_mask);
+        cpumask_set_cpu(7, &zeno_touch_mask);
+        irq_set_affinity_hint(info->irq, &zeno_touch_mask);
+    pr_info("ZENO_TOUCH: IRQ pinned to CPUs 4-7\n");
+
+    retval = request_threaded_irq(info->irq, NULL,
 				fts_interrupt_handler, IRQF_TRIGGER_LOW | IRQF_ONESHOT,
 				FTS_TS_DRV_NAME, info);
 		if (retval < 0) {
@@ -2361,7 +2376,10 @@ int fts_irq_enable(struct fts_ts_info *info,
 			return retval;
 		}
 
-		info->irq_enabled = true;
+		/* ZenoKernel: Forca a IRQ do touch a rodar no Prime Core (CPU 7) */
+
+
+	info->irq_enabled = true;
 	} else {
 		if (info->irq_enabled) {
 			fts_interrupt_set(info, INT_DISABLE);
