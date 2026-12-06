@@ -1368,6 +1368,10 @@ static bool cam_icp_check_bw_update(struct cam_icp_hw_mgr *hw_mgr,
 	return bw_updated;
 }
 
+#include <linux/moduleparam.h>
+static uint cam_icp_force_turbo;
+module_param(cam_icp_force_turbo, uint, 0644);
+
 static int cam_icp_update_clk_rate(struct cam_icp_hw_mgr *hw_mgr,
 	struct cam_icp_hw_ctx_data *ctx_data)
 {
@@ -1401,6 +1405,8 @@ static int cam_icp_update_clk_rate(struct cam_icp_hw_mgr *hw_mgr,
 		id = CAM_ICP_IPE_CMD_UPDATE_CLK;
 	}
 
+	if (cam_icp_force_turbo && curr_clk_rate < ICP_CLK_TURBO_HZ)
+		curr_clk_rate = ICP_CLK_TURBO_HZ;
 	CAM_DBG(CAM_PERF, "clk_rate %u for dev_type %d", curr_clk_rate,
 		ctx_data->icp_dev_acquire_info->dev_type);
 	clk_upd_cmd.curr_clk_rate = curr_clk_rate;
